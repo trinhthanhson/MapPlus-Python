@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MapPlus</title>
+<link rel="stylesheet" href="../assets/leaflet/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+html,body,#map{height:100%;width:100%;margin:0;font-family:Segoe UI,Arial,sans-serif}
+.leaflet-container{background:#dce5e8}
+.leaflet-control-attribution{font-size:10px}
+.property-row {
+    display: flex;
+    gap: 5px;
+    margin: 6px 0;
+}
+
+.property-row input {
+    min-width: 0;
+    width: 42%;
+    padding: 7px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+.property-row button {
+    border: 0;
+    background: #dc3545;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    width: 28px;
+}
+.map-point-label {
+    background: white;
+    border: 1px solid #2583c5;
+    border-radius: 4px;
+    color: #173b58;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 5px;
+    margin-left: -5px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.map-point-label:before { display: none; }
+.station-search {
+    position:absolute; z-index:1000; top:12px; left:12px;
+    display:flex; flex-wrap:wrap; gap:6px; width:min(390px, calc(100% - 48px));
+    padding:9px; background:#fff; border:1px solid #cbd5e1;
+    border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18);
+}
+.station-search input { flex:1; min-width:130px; padding:9px 10px; border:1px solid #cbd5e1; border-radius:5px; }
+.station-search button { padding:8px 13px; border:0; border-radius:5px; color:white; background:#1976d2; cursor:pointer; }
+#station-search-message { flex-basis:100%; font-size:12px; color:#475569; }
+.property-info { margin:9px 0; padding:10px; background:#f1f7ff; border:1px solid #c9def8; border-radius:7px; }
+.property-action { margin:5px 4px 5px 0; padding:6px 9px; border:0; border-radius:4px; background:#1976d2; color:white; cursor:pointer; }
+.property-secondary { background:#475569; }
+.property-status { font-size:12px; color:#475569; margin-top:5px; }
+/* Bảng quản lý dữ liệu bên trái */
+#layer-panel{position:absolute;z-index:1100;left:12px;top:76px;bottom:12px;width:285px;max-width:calc(100% - 24px);display:flex;flex-direction:column;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.2);font:13px Segoe UI,Arial;overflow:hidden}
+#layer-panel .lp-head{padding:10px;background:#f1f5f9;border-bottom:1px solid #dbe2ea;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+#layer-panel .lp-actions{padding:7px 10px;border-bottom:1px solid #e2e8f0;display:flex;gap:8px;align-items:center}
+#layer-panel .lp-actions button{border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:4px 7px;cursor:pointer}
+#layer-folders{overflow:auto;flex:1;padding:5px}
+.lp-folder{border:1px solid #e2e8f0;border-radius:5px;margin:5px 0;overflow:hidden}
+.lp-folder-head{display:flex;align-items:center;gap:6px;padding:7px;background:#f8fafc;font-weight:600}
+.lp-folder-head .lp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.lp-folder-items{padding:3px 7px 5px 25px}
+.lp-item{display:flex;align-items:center;gap:6px;padding:5px 2px;border-bottom:1px solid #f1f5f9}
+.lp-item:last-child{border-bottom:0}
+.lp-item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;color:#245b8f}
+.lp-count{font-size:11px;color:#64748b;font-weight:400}
+.lp-empty{padding:12px;color:#64748b;text-align:center}
+.lp-load-more{display:block;width:100%;margin:8px 0;padding:7px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;color:#245b8f;cursor:pointer}
+#layer-panel input[type=checkbox]{cursor:pointer}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="layer-panel">
+  <div class="lp-head"><span>QUẢN LÝ DỮ LIỆU</span><span id="lp-total" class="lp-count">0 đối tượng</span></div>
+  <div class="lp-actions"><label><input id="lp-all" type="checkbox" checked> Chọn tất cả</label><button id="lp-collapse-all" type="button">Thu gọn</button></div>
+  <div id="layer-folders"><div class="lp-empty">Chưa có dữ liệu. Hãy import KML/KMZ.</div></div>
+</div>
+<div id="station-search" class="station-search">
+  <input id="station-search-input" type="search" placeholder="Tìm mã trạm / tên trạm..." autocomplete="off">
+  <button id="station-search-button" type="button">Tìm</button>
+  <div id="station-search-message" role="status"></div>
+</div>
+<script src="../assets/leaflet/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script>
+let bridge=null;
+if(window.qt && qt.webChannelTransport){
+  new QWebChannel(qt.webChannelTransport, channel => { bridge=channel.objects.bridge; });
+}
+const map=L.map('map').setView([16.05,108.2],6);
+const online = L.tileLayer(
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors',
+    crossOrigin: true
+  }
+);
+
+online.on('tileerror', function(error) {
+  console.error('Lỗi tải bản đồ:', error);
+});
+
+online.on('tileload', function() {
+  console.log('Đã tải ô bản đồ thành công');
+});
+
+online.addTo(map);
+// Chuyển dữ liệu thành văn bản an toàn để hiển thị
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+// Nhãn chỉ hiển thị khi zoom đủ gần để giảm tải khi có nhiều trạm.
+const LABEL_MIN_ZOOM = 13;
+function bindPointLabel(layer, name) {
+    layer.unbindTooltip();
+    if (!name || map.getZoom() < LABEL_MIN_ZOOM) return;
+    layer.bindTooltip(escapeHtml(name), {
+        permanent: true, direction: "right", offset: [2, 0],
+        className: "map-point-label", interactive: true, opacity: 1
+    });
+    layer.off("tooltipopen");
+    layer.on("tooltipopen", function (event) {
+        const element = event.tooltip.getElement();
+        if (!element) return;
+        element.style.cursor = "pointer";
+        element.onclick = function (clickEvent) {
+            clickEvent.preventDefault();
+            clickEvent.stopPropagation();
+            layer.openPopup();
+        };
+    });
+}
+let labelRefreshTimer = null;
+function refreshVisibleLabels() {
+    if (labelRefreshTimer) clearTimeout(labelRefreshTimer);
+    labelRefreshTimer = setTimeout(() => {
+        const bounds = map.getBounds();
+        let labelled = 0;
+        const MAX_LABELS = 500;
+        featureLayer.eachLayer(layer => {
+            if (layer.feature?.geometry?.type !== "Point") return;
+            const visible = layer._lpVisible !== false;
+            const latlng = layer.getLatLng?.();
+            // Không tạo/gỡ nhãn cho hàng chục nghìn điểm ngoài màn hình hoặc đang ẩn.
+            if (!visible || !latlng || !bounds.contains(latlng) || map.getZoom() < LABEL_MIN_ZOOM || labelled >= MAX_LABELS) {
+                layer.unbindTooltip();
+                return;
+            }
+            bindPointLabel(layer, layer.feature.properties?.name || "");
+            if (layer.feature.properties?.name) labelled++;
+        });
+    }, 180);
+}
+map.on("zoomend", refreshVisibleLabels);
+
+// Chuẩn hóa tên thuộc tính để nhận diện cả tên có dấu, không dấu hoặc có thẻ HTML <b>.
+function normalizePropertyKey(value) {
+    return String(value ?? "")
+        .replace(/<[^>]*>/g, "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, " ");
+}
+
+// Tạo bảng Properties
+let propertyCounter = 0;
+
+function createProperties(feature, layer) {
+    const formId = "properties_" + (++propertyCounter);
+
+    function buildPropertiesHtml() {
+        const properties = feature.properties || {};
+        const geometry = feature.geometry || {};
+        const type = geometry.type || "Không xác định";
+
+        // Hiển thị tọa độ theo GeoJSON: [Longitude, Latitude]
+        let coordinateHtml = "";
+
+        if (type === "Point" && geometry.coordinates) {
+            const longitude = Number(geometry.coordinates[0]);
+            const latitude = Number(geometry.coordinates[1]);
+
+            coordinateHtml = `
+                <div style="
+                    background:#eef5ff;
+                    border:1px solid #c9def8;
+                    padding:12px;
+                    border-radius:7px;
+                    margin:12px 0;
+                ">
+                    <b style="color:#1976d2">TỌA ĐỘ ĐỊA LÝ</b>
+
+                    <div style="margin-top:10px"><b>Latitude (Vĩ độ):</b> <span>${latitude.toFixed(8)}</span></div>
+                    <div style="margin-top:7px"><b>Longitude (Kinh độ):</b> <span>${longitude.toFixed(8)}</span></div>
+                    <button type="button" class="property-action" id="${formId}_copy_latlong">Copy Lat, Long</button>
+                    <button type="button" class="property-action property-secondary" id="${formId}_copy_xy">Copy Long, Lat</button>
+                    <div class="property-status" id="${formId}_copy_status"></div>
+                </div>
+            `;
+        }
+
+        // Các trường thông tin trạm luôn có mặt trong Properties.
+        if (!Object.keys(properties).some(k => k.toLowerCase() === "địa chỉ trạm" || k.toLowerCase() === "dia chi tram")) {
+            properties["Địa chỉ trạm"] = "";
+        }
+        if (!Object.keys(properties).some(k => ["do cao (m)", "elevation_m", "do cao dia hinh"].includes(normalizePropertyKey(k)))) {
+            properties["Độ cao địa hình (m)"] = "";
+        }
+        // Độ cao cột là thông số riêng, không nhầm với độ cao địa hình.
+        if (!Object.keys(properties).some(k => normalizePropertyKey(k).includes("do cao cot"))) {
+            properties["Độ cao cột (m)"] = "";
+        }
+
+        let rows = "";
+
+        for (const [key, value] of Object.entries(properties)) {
+            rows += `
+                <div class="property-row">
+                    <input class="prop-key"
+                        value="${escapeHtml(String(key).replace(/<[^>]*>/g, "").trim())}"
+                        placeholder="Tên thuộc tính">
+
+                    <input class="prop-value"
+                        value="${escapeHtml(
+                            typeof value === "object" && value !== null
+                                ? JSON.stringify(value)
+                                : value
+                        )}"
+                        placeholder="Giá trị">
+
+                    <button type="button" class="remove-prop">×</button>
+                </div>
+            `;
+        }
+
+        return `
+            <div style="width:340px;max-width:100%;
+                        font-family:Segoe UI,Arial">
+
+                <h3 style="color:#1976d2;margin:0 0 10px">
+                    Properties
+                </h3>
+
+                <div style="color:#666;font-size:13px">
+                    Loại: ${escapeHtml(type)}
+                </div>
+
+                ${coordinateHtml}
+
+                <hr>
+
+                <b>THUỘC TÍNH</b>
+
+                <form id="${formId}">
+                    <div id="${formId}_rows">
+                        ${rows}
+                    </div>
+
+                    <button type="button" id="${formId}_add" style="margin-top:10px;padding:7px">+ Thêm thuộc tính</button>
+                    <div>
+                      <button type="button" class="property-action" id="${formId}_address">Lấy địa chỉ theo tọa độ</button>
+                      <button type="button" class="property-action property-secondary" id="${formId}_elevation">Lấy độ cao</button>
+                    </div>
+                    <div class="property-status" id="${formId}_lookup_status"></div>
+
+                    <hr>
+
+                    <button type="submit"
+                        style="background:#1976d2;color:white;
+                        border:0;padding:9px 16px;border-radius:4px">
+                        Lưu thay đổi
+                    </button>
+
+                    <button type="button" id="${formId}_delete"
+                        style="background:#dc3545;color:white;
+                        border:0;padding:9px 16px;border-radius:4px">
+                        Xóa đối tượng
+                    </button>
+                </form>
+            </div>
+        `;
+    }
+
+    // Chỉ dựng HTML Properties khi người dùng mở popup, không tạo 40.000 form lúc import.
+    layer.bindPopup(buildPropertiesHtml);
+
+    layer.on("popupopen", function () {
+        const form = document.getElementById(formId);
+        if (!form) return;
+
+        const rowsContainer = document.getElementById(formId + "_rows");
+        const geometry = feature.geometry || {};
+        const coords = geometry.type === "Point" ? geometry.coordinates : null;
+        const copyStatus = document.getElementById(formId + "_copy_status");
+        const lookupStatus = document.getElementById(formId + "_lookup_status");
+
+        async function copyText(text) {
+            try {
+                if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+                else {
+                    const temp = document.createElement("textarea"); temp.value = text;
+                    document.body.appendChild(temp); temp.select(); document.execCommand("copy"); temp.remove();
+                }
+                copyStatus.textContent = "Đã copy: " + text;
+            } catch (e) { copyStatus.textContent = "Không copy được; hãy chọn và copy thủ công."; }
+        }
+        if (coords) {
+            document.getElementById(formId + "_copy_latlong").onclick = () => copyText(`${Number(coords[1]).toFixed(8)}, ${Number(coords[0]).toFixed(8)}`);
+            document.getElementById(formId + "_copy_xy").onclick = () => copyText(`${Number(coords[0]).toFixed(8)}, ${Number(coords[1]).toFixed(8)}`);
+        } else {
+            document.getElementById(formId + "_copy_latlong").disabled = true;
+            document.getElementById(formId + "_copy_xy").disabled = true;
+        }
+
+        // Tự tra cứu địa chỉ bằng OpenStreetMap Nominatim.
+        document.getElementById(formId + "_address").onclick = async () => {
+            if (!coords || !window.fetch) { lookupStatus.textContent = "Chỉ tra cứu được với đối tượng Point và có Internet."; return; }
+            lookupStatus.textContent = "Đang tra cứu địa chỉ...";
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords[1]}&lon=${coords[0]}`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                const data = await response.json();
+                const address = data.display_name || "Không tìm thấy địa chỉ";
+                const keyInput = [...rowsContainer.querySelectorAll(".property-row")].find(r => /^(địa chỉ trạm|dia chi tram)$/i.test(r.querySelector(".prop-key").value.trim()));
+                if (keyInput) keyInput.querySelector(".prop-value").value = address;
+                lookupStatus.textContent = "Đã điền địa chỉ. Nhấn Lưu thay đổi để lưu.";
+            } catch (e) { lookupStatus.textContent = "Không lấy được địa chỉ. Kiểm tra Internet hoặc nhập thủ công."; }
+        };
+
+        // Tra cứu độ cao mặt đất theo tọa độ (Open-Meteo Elevation).
+        document.getElementById(formId + "_elevation").onclick = async () => {
+            if (!coords || !window.fetch) { lookupStatus.textContent = "Chỉ tra cứu được với đối tượng Point và có Internet."; return; }
+            lookupStatus.textContent = "Đang tra cứu độ cao...";
+            try {
+                const url = `https://api.open-meteo.com/v1/elevation?latitude=${coords[1]}&longitude=${coords[0]}`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                const data = await response.json();
+                const elevation = data.elevation?.[0];
+                if (elevation == null) throw new Error("No elevation");
+                const row = [...rowsContainer.querySelectorAll(".property-row")].find(r => /^(độ cao \(m\)|do cao \(m\)|elevation_m)$/i.test(r.querySelector(".prop-key").value.trim()));
+                if (row) row.querySelector(".prop-value").value = elevation;
+                lookupStatus.textContent = `Độ cao địa hình: ${elevation} m. Nhấn Lưu thay đổi để lưu.`;
+            } catch (e) { lookupStatus.textContent = "Không lấy được độ cao. Bạn có thể nhập thủ công."; }
+        };
+
+        document.getElementById(formId + "_add").onclick = function () {
+            const row = document.createElement("div");
+            row.className = "property-row";
+            row.innerHTML = `
+                <input class="prop-key" placeholder="Tên thuộc tính">
+                <input class="prop-value" placeholder="Giá trị">
+                <button type="button" class="remove-prop">×</button>
+            `;
+            rowsContainer.appendChild(row);
+        };
+
+        rowsContainer.onclick = function (event) {
+            if (event.target.classList.contains("remove-prop")) {
+                event.target.parentElement.remove();
+            }
+        };
+
+        form.onsubmit = function (event) {
+            event.preventDefault();
+
+            const newProperties = {};
+
+            rowsContainer.querySelectorAll(".property-row").forEach(row => {
+                const key = row.querySelector(".prop-key").value.replace(/<[^>]*>/g, "").trim();
+                const value = row.querySelector(".prop-value").value;
+
+                if (key) newProperties[key] = value;
+            });
+
+            // Chỉ cập nhật thuộc tính, tuyệt đối không thay geometry
+            feature.properties = newProperties;
+            searchTextCache.delete(layer);
+
+            // Chỉ cập nhật thuộc tính; geometry chứa Lat/Long được giữ nguyên
+            const newName = newProperties.name || "";
+
+            if (feature.geometry?.type === "Point") {
+                bindPointLabel(layer, newName);
+            }
+
+            layer.closePopup();
+            layer.bindPopup(buildPropertiesHtml());
+
+            status("Đã cập nhật Properties và tên trên bản đồ; tọa độ được giữ nguyên.");
+        };
+
+        document.getElementById(formId + "_delete").onclick = function () {
+            if (confirm("Bạn có chắc chắn muốn xóa đối tượng này?")) {
+                featureLayer.removeLayer(layer);
+                status("Đã xóa đối tượng.");
+            }
+        };
+    });
+}
+
+
+// Lớp dữ liệu gốc dùng để quản lý/tìm kiếm/xuất GeoJSON.
+// Marker Point được chuyển sang MarkerCluster; Line/Polygon vẫn vẽ bình thường.
+const nonPointLayer = L.featureGroup().addTo(map);
+let clusterLayer = null;
+if (L.markerClusterGroup) {
+    clusterLayer = L.markerClusterGroup({
+        chunkedLoading: true,
+        chunkInterval: 100,
+        chunkDelay: 30,
+        removeOutsideVisibleBounds: true,
+        showCoverageOnHover: false,
+        spiderfyOnMaxZoom: true,
+        disableClusteringAtZoom: 16,
+        maxClusterRadius: 65
+    }).addTo(map);
+}
+
+const featureLayer = L.geoJSON(null, {
+    pointToLayer: (feature, latlng) => L.marker(latlng),
+    onEachFeature: (feature, layer) => {
+        createProperties(feature, layer);
+        if (feature.geometry?.type === "Point") {
+            bindPointLabel(layer, feature.properties?.name || "");
+        }
+    }
+});
+
+// Quản lý dữ liệu theo từng file import (folder/layer).
+const dataFolders = [];
+const layerFolderMap = new WeakMap();
+let activeImportFolder = null;
+let folderSequence = 0;
+let isBatchImport = false;
+function addLayerToMap(layer) {
+    if (layer instanceof L.Marker && clusterLayer) clusterLayer.addLayer(layer);
+    else nonPointLayer.addLayer(layer);
+}
+function removeLayerFromMap(layer) {
+    if (clusterLayer && clusterLayer.hasLayer(layer)) clusterLayer.removeLayer(layer);
+    if (nonPointLayer.hasLayer(layer)) nonPointLayer.removeLayer(layer);
+}
+function layerDisplayName(layer, index) {
+    const p = layer.feature?.properties || {};
+    return String(p.name || p.Name || p.Site || p.site || p.Station || p.station || p['Ma tram'] || p['Mã trạm'] || `${layer.feature?.geometry?.type || 'Đối tượng'} ${index+1}`);
+}
+function makeFolder(name, visible=true) {
+    const folder = {id:++folderSequence, name:name || `Dữ liệu nhập ${folderSequence}`, layers:[], visible:visible, expanded:true, renderLimit:300};
+    dataFolders.push(folder);
+    return folder;
+}
+function renderLayerPanel() {
+    const root=document.getElementById('layer-folders');
+    const total=dataFolders.reduce((n,f)=>n+f.layers.length,0);
+    document.getElementById('lp-total').textContent=`${total} đối tượng`;
+    if(!dataFolders.length){root.innerHTML='<div class="lp-empty">Chưa có dữ liệu. Hãy import KML/KMZ.</div>';document.getElementById('lp-all').checked=true;document.getElementById('lp-all').indeterminate=false;return;}
+    root.innerHTML=dataFolders.map(folder=>{
+      const checkedCount=folder.layers.filter(l=>l._lpVisible!==false).length;
+      const folderCheck=checkedCount===folder.layers.length;
+      const limit=folder.renderLimit || 300;
+      const shown=folder.layers.slice(0,limit);
+      const rows=shown.map((layer,i)=>`<div class="lp-item"><input type="checkbox" data-folder="${folder.id}" data-index="${i}" class="lp-item-check" ${layer._lpVisible!==false?'checked':''}><span class="lp-item-name" data-folder="${folder.id}" data-index="${i}" title="${escapeHtml(layerDisplayName(layer,i))}">${escapeHtml(layerDisplayName(layer,i))}</span></div>`).join('');
+      const more=folder.layers.length>shown.length?`<button type="button" class="lp-load-more" data-folder-more="${folder.id}">Hiển thị thêm ${Math.min(300,folder.layers.length-shown.length)} / ${folder.layers.length-shown.length} đối tượng</button>`:'';
+      return `<section class="lp-folder" data-folder-box="${folder.id}"><div class="lp-folder-head"><input type="checkbox" class="lp-folder-check" data-folder="${folder.id}" ${folderCheck?'checked':''}><span class="lp-name" data-toggle-folder="${folder.id}" title="${escapeHtml(folder.name)}">${folder.expanded?'▾':'▸'} ${escapeHtml(folder.name)}</span><span class="lp-count">${folder.layers.length}</span></div><div class="lp-folder-items" ${folder.expanded?'':'style="display:none"'}>${rows}${more}</div></section>`;
+    }).join('');
+    const visible=dataFolders.reduce((n,f)=>n+f.layers.filter(l=>l._lpVisible!==false).length,0);
+    const all=dataFolders.reduce((n,f)=>n+f.layers.length,0);
+    const allBox=document.getElementById('lp-all');allBox.checked=visible===all;allBox.indeterminate=visible>0&&visible<all;
+}
+function setLayerVisible(layer, visible) {
+    layer._lpVisible=visible;
+    if(visible) addLayerToMap(layer); else { removeLayerFromMap(layer); layer.unbindTooltip(); }
+}
+featureLayer.on("layeradd", event => {
+    const layer=event.layer;
+    const folder=activeImportFolder || makeFolder('Đối tượng tạo mới');
+    folder.layers.push(layer);layerFolderMap.set(layer,folder);layer._lpVisible=folder.visible;
+    if(folder.visible) addLayerToMap(layer);
+    // Không dựng lại toàn bộ cây folder cho từng node trong lúc import.
+    if (!isBatchImport) renderLayerPanel();
+});
+featureLayer.on("layerremove", event => {
+    const layer=event.layer;removeLayerFromMap(layer);
+    const folder=layerFolderMap.get(layer);
+    if(folder){const i=folder.layers.indexOf(layer);if(i>=0)folder.layers.splice(i,1);if(!folder.layers.length){const fi=dataFolders.indexOf(folder);if(fi>=0)dataFolders.splice(fi,1);}}
+    renderLayerPanel();
+});
+document.getElementById('layer-folders').addEventListener('change',e=>{
+    if(e.target.classList.contains('lp-folder-check')){
+      const f=dataFolders.find(x=>x.id===Number(e.target.dataset.folder));if(f){f.visible=e.target.checked;f.layers.forEach(l=>setLayerVisible(l,f.visible));renderLayerPanel();}
+    } else if(e.target.classList.contains('lp-item-check')){
+      const f=dataFolders.find(x=>x.id===Number(e.target.dataset.folder));const l=f?.layers[Number(e.target.dataset.index)];if(l){setLayerVisible(l,e.target.checked);f.visible=f.layers.every(x=>x._lpVisible!==false);renderLayerPanel();}
+    }
+});
+document.getElementById('layer-folders').addEventListener('click',e=>{
+    const more=e.target.closest('[data-folder-more]');
+    if(more){const f=dataFolders.find(x=>x.id===Number(more.dataset.folderMore));if(f){f.renderLimit=(f.renderLimit||300)+300;renderLayerPanel();}return;}
+    const item=e.target.closest('.lp-item-name');
+    if(item){const f=dataFolders.find(x=>x.id===Number(item.dataset.folder));const l=f?.layers[Number(item.dataset.index)];if(!l)return;if(l._lpVisible===false){setLayerVisible(l,true);renderLayerPanel();}if(l.getBounds){const b=l.getBounds();if(b.isValid())map.fitBounds(b.pad(.5),{maxZoom:17});}else if(l.getLatLng)map.setView(l.getLatLng(),17);setTimeout(()=>{if(l.openPopup)l.openPopup();},250);return;}
+    const toggle=e.target.closest('[data-toggle-folder]');if(toggle){const f=dataFolders.find(x=>x.id===Number(toggle.dataset.toggleFolder));if(f){f.expanded=!f.expanded;renderLayerPanel();}}
+});
+document.getElementById('lp-all').addEventListener('change',e=>{const v=e.target.checked;dataFolders.forEach(f=>{f.visible=v;f.layers.forEach(l=>setLayerVisible(l,v));});renderLayerPanel();});
+document.getElementById('lp-collapse-all').addEventListener('click',()=>{const shouldExpand=dataFolders.some(f=>!f.expanded);dataFolders.forEach(f=>f.expanded=shouldExpand);renderLayerPanel();});
+
+function status(s){if(bridge) bridge.reportStatus(s);}
+const searchTextCache = new WeakMap();
+function searchableText(layer) {
+    if (!searchTextCache.has(layer)) {
+        const props = layer.feature?.properties || {};
+        searchTextCache.set(layer, Object.entries(props)
+            .map(([k, v]) => `${k} ${v}`)
+            .join(" ").toLocaleLowerCase("vi"));
+    }
+    return searchTextCache.get(layer);
+}
+window.addNamedPoint=function(name){
+  const center=map.getCenter();
+  const f={type:'Feature',properties:{name},geometry:{type:'Point',coordinates:[center.lng,center.lat]}};
+  featureLayer.addData(f); status('Đã thêm điểm '+name);
+};
+window.loadFeatures=function(features, fileName){
+  if(!Array.isArray(features)) features=[];
+  // Import ẩn theo từng đợt để giao diện không bị treo khi file có 30–40 nghìn node.
+  const folder=makeFolder(fileName || `Dữ liệu nhập ${folderSequence+1}`, false);
+  const total=features.length;
+  const CHUNK_SIZE=400;
+  let offset=0;
+  activeImportFolder=folder;
+  isBatchImport=true;
+  status(`Đang nhập ${total.toLocaleString('vi-VN')} đối tượng...`);
+  const processChunk=()=>{
+    try {
+      const end=Math.min(offset+CHUNK_SIZE,total);
+      if(end>offset) featureLayer.addData({type:'FeatureCollection',features:features.slice(offset,end)});
+      offset=end;
+      if(offset<total){
+        if(offset % 4000===0) status(`Đang xử lý ${offset.toLocaleString('vi-VN')} / ${total.toLocaleString('vi-VN')} đối tượng...`);
+        setTimeout(processChunk,0);
+      } else {
+        activeImportFolder=null;
+        isBatchImport=false;
+        renderLayerPanel();
+        status(`Đã nhập ${total.toLocaleString('vi-VN')} đối tượng vào ${folder.name}. Dữ liệu đang ẩn; tick folder để hiển thị.`);
+      }
+    } catch(error) {
+      activeImportFolder=null;
+      isBatchImport=false;
+      renderLayerPanel();
+      console.error('Lỗi import dữ liệu:',error);
+      status(`Import bị lỗi tại ${offset.toLocaleString('vi-VN')} / ${total.toLocaleString('vi-VN')} đối tượng.`);
+    }
+  };
+  if(total===0){activeImportFolder=null;isBatchImport=false;renderLayerPanel();status('File không có đối tượng để nhập.');return;}
+  setTimeout(processChunk,0);
+};
+window.getFeatureCollection=function(){return featureLayer.toGeoJSON();};
+window.clearFeatures=function(){featureLayer.clearLayers();dataFolders.length=0;renderLayerPanel();};
+window.resetMap=function(){map.setView([16.05,108.2],6);};
+window.setOnlineMode=function(){if(!map.hasLayer(online)) online.addTo(map);};
+// Tìm kiếm theo mã trạm, tên trạm hoặc bất kỳ giá trị thuộc tính nào.
+function searchStation() {
+    const input = document.getElementById("station-search-input");
+    const message = document.getElementById("station-search-message");
+    const query = input.value.trim().toLocaleLowerCase("vi");
+    if (!query) { message.textContent = "Nhập mã trạm hoặc tên trạm cần tìm."; return; }
+    let match = null;
+    featureLayer.eachLayer(layer => {
+        if (match) return;
+        if (searchableText(layer).includes(query)) match = layer;
+    });
+    if (!match) { message.textContent = "Không tìm thấy trạm phù hợp."; return; }
+    if (match._lpVisible === false) {
+        setLayerVisible(match, true);
+        const folder = layerFolderMap.get(match);
+        if (folder) { folder.visible = folder.layers.every(l => l._lpVisible !== false); renderLayerPanel(); }
+    }
+    const openMatch = () => match.openPopup();
+    if (clusterLayer && match instanceof L.Marker) {
+        clusterLayer.zoomToShowLayer(match, openMatch);
+    } else {
+        const bounds = match.getBounds ? match.getBounds() : null;
+        if (bounds && bounds.isValid && bounds.isValid()) map.fitBounds(bounds.pad(1), {maxZoom:17});
+        else if (match.getLatLng) map.setView(match.getLatLng(), 17);
+        setTimeout(openMatch, 250);
+    }
+    message.textContent = "Đã tìm thấy: " + (match.feature?.properties?.name || query);
+}
+document.getElementById("station-search-button").addEventListener("click", searchStation);
+document.getElementById("station-search-input").addEventListener("keydown", e => { if (e.key === "Enter") searchStation(); });
+
+map.on('click',e=>status('Tọa độ: '+e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6)));
+</script>
+</body>
+</html>
